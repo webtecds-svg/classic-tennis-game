@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Classic Tennis Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background-color: #1a1a1a;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-family: Arial, sans-serif;
+            color: white;
+        }
+
+        #gameContainer {
+            position: relative;
+            border: 3px solid white;
+            background-color: #2d5016;
+        }
+
+        #gameCanvas {
+            display: block;
+            background-color: #2d5016;
+        }
+
+        .controls {
+            margin-top: 20px;
+            text-align: center;
+        }
+
+        .score {
+            font-size: 24px;
+            margin-bottom: 10px;
+        }
+
+        .instructions {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #ccc;
+        }
+
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+
+        button:hover {
+            background-color: #45a049;
+        }
+
+        #gameOver {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.8);
+            padding: 30px;
+            border-radius: 10px;
+            text-align: center;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <h1>Classic Tennis Game</h1>
+
+    <div class="score">
+        <span>Player: <span id="playerScore">0</span></span>
+        <span style="margin-left: 50px;">Computer: <span id="computerScore">0</span></span>
+    </div>
+
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="800" height="400"></canvas>
+        <div id="gameOver">
+            <h2 id="winnerText"></h2>
+            <button onclick="resetGame()">Play Again</button>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button onclick="startGame()">Start Game</button>
+        <button onclick="pauseGame()">Pause</button>
+        <div class="instructions">
+            Use W/S keys or ↑/↓ arrows to move your paddle
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let gameRunning = false;
+        let gameLoopId;
+
+        const game = {
+            playerScore: 0,
+            computerScore: 0,
+            maxScore: 5
+        };
+
+        const ball = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            radius: 8,
+            speedX: 5,
+            speedY: 3,
+            maxSpeed: 8
+        };
+
+        const playerPaddle = {
+            x: 20,
+            y: canvas.height / 2 - 50,
+            width: 10,
+            height: 100,
+            speed: 6
+        };
+
+        const computerPaddle = {
+            x: canvas.width - 30,
+            y: canvas.height / 2 - 50,
+            width: 10,
+            height: 100,
+            speed: 4
+        };
+
+        const keys = {
+            w: false,
+            s: false,
+            up: false,
+            down: false
+        };
+
+        document.addEventListener('keydown', (e) => {
+            switch(e.key.toLowerCase()) {
+                case 'w':
+                    keys.w = true;
+                    break;
+                case 's':
+                    keys.s = true;
+                    break;
+                case 'arrowup':
+                    keys.up = true;
+                    e.preventDefault();
+                    break;
+                case 'arrowdown':
+                    keys.down = true;
+                    e.preventDefault();
+                    break;
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            switch(e.key.toLowerCase()) {
+                case 'w':
+                    keys.w = false;
+                    break;
+                case 's':
+                    keys.s = false;
+                    break;
+                case 'arrowup':
+                    keys.up = false;
+                    break;
+                case 'arrowdown':
+                    keys.down = false;
+                    break;
+            }
+        });
+
+        function resetBall() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            ball.speedX = (Math.random() > 0.5 ? 1 : -1) * 5;
+            ball.speedY = (Math.random() - 0.5) * 6;
+        }
+
+        function updatePaddles() {
+            if ((keys.w || keys.up) && playerPaddle.y > 0) {
+                playerPaddle.y -= playerPaddle.speed;
+            }
+            if ((keys.s || keys.down) && playerPaddle.y < canvas.height - playerPaddle.height) {
+                playerPaddle.y += playerPaddle.speed;
+            }
+
+            const ballCenterY = ball.y;
+            const paddleCenterY = computerPaddle.y + computerPaddle.height / 2;
+
+            if (ballCenterY < paddleCenterY - 10 && computerPaddle.y > 0) {
+                computerPaddle.y -= computerPaddle.speed;
+            } else if (ballCenterY > paddleCenterY + 10 && computerPaddle.y < canvas.height - computerPaddle.height) {
+                computerPaddle.y += computerPaddle.speed;
+            }
+        }
+
+        function updateBall() {
+            ball.x += ball.speedX;
+            ball.y += ball.speedY;
+
+            if (ball.y <= ball.radius || ball.y >= canvas.height - ball.radius) {
+                ball.speedY = -ball.speedY;
+            }
+
+            if (ball.x - ball.radius <= playerPaddle.x + playerPaddle.width &&
+                ball.x + ball.radius >= playerPaddle.x &&
+                ball.y >= playerPaddle.y &&
+                ball.y <= playerPaddle.y + playerPaddle.height) {
+
+                ball.speedX = Math.abs(ball.speedX);
+                const relativeIntersectY = (playerPaddle.y + playerPaddle.height / 2) - ball.y;
+                ball.speedY = -relativeIntersectY * 0.1;
+
+                if (Math.abs(ball.speedX) < ball.maxSpeed) {
+                    ball.speedX *= 1.05;
+                }
+            }
+
+            if (ball.x + ball.radius >= computerPaddle.x &&
+                ball.x - ball.radius <= computerPaddle.x + computerPaddle.width &&
+                ball.y >= computerPaddle.y &&
+                ball.y <= computerPaddle.y + computerPaddle.height) {
+
+                ball.speedX = -Math.abs(ball.speedX);
+                const relativeIntersectY = (computerPaddle.y + computerPaddle.height / 2) - ball.y;
+                ball.speedY = -relativeIntersectY * 0.1;
+
+                if (Math.abs(ball.speedX) < ball.maxSpeed) {
+                    ball.speedX *= 1.05;
+                }
+            }
+
+            if (ball.x < 0) {
+                game.computerScore++;
+                updateScore();
+                if (game.computerScore >= game.maxScore) {
+                    endGame('Computer Wins!');
+                } else {
+                    resetBall();
+                }
+            }
+
+            if (ball.x > canvas.width) {
+                game.playerScore++;
+                updateScore();
+                if (game.playerScore >= game.maxScore) {
+                    endGame('Player Wins!');
+                } else {
+                    resetBall();
+                }
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            ctx.setLineDash([5, 15]);
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 2, 0);
+            ctx.lineTo(canvas.width / 2, canvas.height);
+            ctx.strokeStyle = 'white';
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = 'white';
+            ctx.fillRect(playerPaddle.x, playerPaddle.y, playerPaddle.width, playerPaddle.height);
+            ctx.fillRect(computerPaddle.x, computerPaddle.y, computerPaddle.width, computerPaddle.height);
+
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.fillStyle = 'white';
+            ctx.fill();
+        }
+
+        function gameLoop() {
+            if (!gameRunning) return;
+
+            updatePaddles();
+            updateBall();
+            draw();
+
+            gameLoopId = requestAnimationFrame(gameLoop);
+        }
+
+        function startGame() {
+            if (!gameRunning) {
+                gameRunning = true;
+                gameLoop();
+            }
+        }
+
+        function pauseGame() {
+            gameRunning = false;
+            if (gameLoopId) {
+                cancelAnimationFrame(gameLoopId);
+            }
+        }
+
+        function updateScore() {
+            document.getElementById('playerScore').textContent = game.playerScore;
+            document.getElementById('computerScore').textContent = game.computerScore;
+        }
+
+        function endGame(winner) {
+            gameRunning = false;
+            if (gameLoopId) {
+                cancelAnimationFrame(gameLoopId);
+            }
+            document.getElementById('winnerText').textContent = winner;
+            document.getElementById('gameOver').style.display = 'block';
+        }
+
+        function resetGame() {
+            game.playerScore = 0;
+            game.computerScore = 0;
+            updateScore();
+            resetBall();
+            playerPaddle.y = canvas.height / 2 - 50;
+            computerPaddle.y = canvas.height / 2 - 50;
+            document.getElementById('gameOver').style.display = 'none';
+            draw();
+        }
+
+        resetGame();
+        draw();
+    </script>
+</body>
+</html>
